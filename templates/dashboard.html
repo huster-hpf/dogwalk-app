@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% block title %}首页 - 遛狗助手{% endblock %}
+{% block extra_head %}
+<style>
+.dog-card { border-radius: 16px; padding: 20px; margin-bottom: 16px; color: white; position: relative; overflow: hidden; }
+.dog-card::before { content: ''; position: absolute; top: -20px; right: -20px; width: 100px; height: 100px; border-radius: 50%; background: rgba(255,255,255,0.1); }
+.stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+.stat-box { background: rgba(255,255,255,0.15); border-radius: 12px; padding: 10px; text-align: center; }
+.stat-box .num { font-size: 1.4rem; font-weight: 700; }
+.stat-box .lbl { font-size: 0.7rem; opacity: 0.85; margin-top: 2px; }
+.walk-timer { background: linear-gradient(135deg, #1a202c, #2d3748); color: white; border-radius: 16px; padding: 24px; text-align: center; margin-bottom: 16px; }
+.timer-display { font-size: 3rem; font-weight: 700; font-family: monospace; letter-spacing: 4px; margin: 16px 0; }
+@media (max-width: 400px) { .timer-display { font-size: 2.2rem; } }
+.walk-item { display: flex; align-items: center; padding: 12px; border-bottom: 1px solid #f7fafc; }
+.walk-item:last-child { border-bottom: none; }
+.walk-emoji { font-size: 2rem; margin-right: 12px; flex-shrink: 0; }
+.walk-info { flex: 1; min-width: 0; }
+.walk-info .title { font-weight: 600; font-size: 0.95rem; }
+.walk-info .sub { font-size: 0.8rem; color: #a0aec0; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.progress-bar { height: 8px; background: rgba(255,255,255,0.2); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+.progress-fill { height: 100%; background: rgba(255,255,255,0.7); border-radius: 4px; transition: width 0.3s; }
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 200; align-items: flex-end; justify-content: center; }
+.modal-overlay.show { display: flex; }
+.modal-sheet { background: white; width: 100%; max-width: 500px; border-radius: 20px 20px 0 0; padding: 24px 20px 32px; max-height: 80vh; overflow-y: auto; }
+@media (min-width: 600px) { .modal-overlay { align-items: center; } .modal-sheet { border-radius: 20px; max-width: 420px; } }
+.dog-select-btn { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 2px solid #e2e8f0; border-radius: 14px; background: white; cursor: pointer; width: 100%; transition: all 0.2s; font-size: 1rem; }
+.dog-select-btn:hover, .dog-select-btn:active { border-color: #667eea; background: #f0f4ff; }
+.dog-select-btn .dog-icon { font-size: 2rem; }
+.fab { position: fixed; bottom: 24px; right: 20px; z-index: 50; }
+</style>
+{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+  <div>
+    <h1 style="font-size:1.3rem;font-weight:700;">你好，{{ session.username }} 👋</h1>
+    <p style="color:#718096;font-size:0.82rem;">{{ today }}</p>
+  </div>
+  {% if dogs %}
+  <button onclick="showWalkStart()" class="btn btn-success" style="white-space:nowrap;">🚶 开始遛狗</button>
+  {% endif %}
+</div>
+
+<!-- Active Walk Timer -->
+<div class="walk-timer" id="walkTimer" style="display:none;">
+  <div style="font-size:1rem;font-weight:600;" id="timerDogName">正在遛 🐶</div>
+  <div class="timer-display" id="timerDisplay">00:00:00</div>
+  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+    <button onclick="endWalk()" class="btn btn-danger">⏹ 结束遛狗</button>
+    <button onclick="cancelWalk()" class="btn" style="background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.4);">✕ 取消</button>
+  </div>
+</div>
+
+<!-- Dog Select Modal (bottom sheet) -->
+<div class="modal-overlay" id="walkModal" onclick="overlayClick(event,'walkModal')">
+  <div class="modal-sheet">
+    <div style="text-align:center;margin-bottom:20px;">
+      <div style="width:40px;height:4px;background:#e2e8f0;border-radius:2px;margin:0 auto 16px;"></div>
+      <h2 style="font-size:1.1rem;color:#2d3748;">🚶 选择遛哪只狗</h2>
+    </div>
+    <div id="dogSelectList" style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;"></div>
+    <button onclick="document.getElementById('walkModal').classList.remove('show')" class="btn btn-outline" style="width:100%;text-align:center;">取消</button>
+  </div>
+</div>
+
+<!-- End Walk Modal (bottom sheet) -->
+<div class="modal-overlay" id="endModal">
+  <div class="modal-sheet">
+    <div style="text-align:center;margin-bottom:20px;">
+      <div style="width:40px;height:4px;background:#e2e8f0;border-radius:2px;margin:0 auto 12px;"></div>
+      <h2 style="font-size:1.1rem;">📝 完成遛狗，填写记录</h2>
+    </div>
+    <div class="form-group">
+      <label>本次时长</label>
+      <input type="text" id="endDuration" readonly style="background:#f7fafc;font-size:1.1rem;font-weight:600;text-align:center;">
+    </div>
+    <div class="form-group">
+      <label>是否排便？</label>
+      <div style="display:flex;gap:16px;">
+        <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border:2px solid #e2e8f0;border-radius:12px;cursor:pointer;" id="poopYes">
+          <input type="radio" name="pooped" value="1" style="display:none;"> 💩 排便了
+        </label>
+        <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border:2px solid #667eea;border-radius:12px;cursor:pointer;background:#f0f4ff;" id="poopNo">
+          <input type="radio" name="pooped" value="0" checked style="display:none;"> 👍 没有
+        </label>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>备注（可选）</label>
+      <textarea id="endNotes" rows="2" placeholder="今天状态怎么样？" style="resize:none;"></textarea>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button onclick="confirmEndWalk()" class="btn btn-success" style="flex:2;">✅ 保存记录</button>
+      <button onclick="hideEndModal()" class="btn btn-outline" style="flex:1;">继续遛</button>
+    </div>
+  </div>
+</div>
+
+{% if not dogs %}
+<div class="card" style="text-align:center;padding:40px 20px;">
+  <div style="font-size:4rem;">🐶</div>
+  <h2 style="margin:12px 0 8px;">还没有狗狗档案</h2>
+  <p style="color:#718096;margin-bottom:20px;">先添加你的狗狗，才能开始记录</p>
+  <a href="/dogs/add" class="btn btn-primary">+ 添加狗狗</a>
+</div>
+{% else %}
+
+{% for dog in dogs %}
+{% set s = stats[dog.id] %}
+{% set colors = ['linear-gradient(135deg, #667eea, #764ba2)', 'linear-gradient(135deg, #f093fb, #f5576c)', 'linear-gradient(135deg, #4facfe, #00f2fe)', 'linear-gradient(135deg, #43e97b, #38f9d7)'] %}
+<div class="dog-card" style="background: {{ colors[loop.index0 % 4] }};">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+    <div>
+      <div style="font-size:2.2rem;">{{ dog.emoji }}</div>
+      <div style="font-size:1.2rem;font-weight:700;margin-top:4px;">{{ dog.name }}</div>
+      <div style="font-size:0.8rem;opacity:0.85;">
+        {{ dog.breed or '未知品种' }}{% if dog.age %} · {{ dog.age }}岁{% endif %}{% if dog.weight %} · {{ dog.weight }}kg{% endif %}
+      </div>
+    </div>
+    <div style="text-align:right;">
+      {% set plan = s.plan %}
+      {% set pct = [s.today_count * 100 // plan.daily_count, 100]|min if plan.daily_count else 0 %}
+      <div style="font-size:0.75rem;opacity:0.85;">今日进度</div>
+      <div style="font-size:1.2rem;font-weight:700;">{{ s.today_count }}/{{ plan.daily_count }}</div>
+      <div class="progress-bar" style="width:80px;margin-top:4px;">
+        <div class="progress-fill" style="width:{{ pct }}%;"></div>
+      </div>
+      <div style="font-size:0.72rem;opacity:0.75;margin-top:4px;">目标 {{ plan.target_duration }}分钟/次</div>
+    </div>
+  </div>
+  <div class="stat-grid">
+    <div class="stat-box">
+      <div class="num">{{ s.today_duration }}</div>
+      <div class="lbl">今日分钟</div>
+    </div>
+    <div class="stat-box">
+      <div class="num">{{ s.week_count }}</div>
+      <div class="lbl">本周次数</div>
+    </div>
+    <div class="stat-box">
+      <div class="num">{{ s.month_count }}</div>
+      <div class="lbl">本月次数</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <button onclick="showWalkStartFor({{ dog.id }}, '{{ dog.name }}', '{{ dog.emoji }}')" class="btn btn-sm" style="background:rgba(255,255,255,0.25);color:white;border:1px solid rgba(255,255,255,0.5);">🚶 开始遛</button>
+    <a href="/plan/{{ dog.id }}" class="btn btn-sm" style="background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.3);">⚙️ 计划</a>
+    <a href="/dogs/{{ dog.id }}/edit" class="btn btn-sm" style="background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.3);">✏️ 编辑</a>
+  </div>
+</div>
+{% endfor %}
+
+{% if recent_walks %}
+<div class="card" style="padding:0;overflow:hidden;">
+  <div style="padding:16px 16px 0;font-size:1rem;font-weight:600;color:#4a5568;">📋 最近记录</div>
+  {% for w in recent_walks %}
+  <div class="walk-item">
+    <div class="walk-emoji">{{ w.dog_emoji }}</div>
+    <div class="walk-info">
+      <div class="title">{{ w.dog_name }} · {{ w.duration }}分钟
+        {% if w.pooped %}<span class="badge badge-orange" style="margin-left:6px;">💩</span>{% endif %}
+      </div>
+      <div class="sub">{{ w.date }}{% if w.notes %} · {{ w.notes }}{% endif %}</div>
+    </div>
+  </div>
+  {% endfor %}
+  <div style="padding:12px 16px;text-align:center;">
+    <a href="/history" style="color:#667eea;font-size:0.85rem;font-weight:600;">查看全部记录 →</a>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+
+<script>
+const dogsData = {{ dogs_list | tojson }};
+let currentWalkId = null;
+let currentDog = null;
+let walkStartTime = null;
+let timerInterval = null;
+
+function showWalkStart() {
+  const list = document.getElementById('dogSelectList');
+  list.innerHTML = dogsData.map(d => `
+    <button class="dog-select-btn" onclick="startWalkFor(${d.id}, '${d.name}', '${d.emoji}')">
+      <span class="dog-icon">${d.emoji}</span>
+      <div style="text-align:left;">
+        <div style="font-weight:700;">${d.name}</div>
+        <div style="font-size:0.8rem;color:#a0aec0;">${d.breed || '未知品种'}</div>
+      </div>
+    </button>
+  `).join('');
+  document.getElementById('walkModal').classList.add('show');
+}
+
+function showWalkStartFor(dogId, dogName, dogEmoji) {
+  if (currentWalkId) { alert('已有进行中的遛狗，请先结束'); return; }
+  doStartWalk(dogId, dogName, dogEmoji);
+}
+
+function overlayClick(e, id) {
+  if (e.target === e.currentTarget) document.getElementById(id).classList.remove('show');
+}
+
+async function startWalkFor(dogId, dogName, dogEmoji) {
+  document.getElementById('walkModal').classList.remove('show');
+  doStartWalk(dogId, dogName, dogEmoji);
+}
+
+async function doStartWalk(dogId, dogName, dogEmoji) {
+  const resp = await fetch('/walk/start', {
+    method: 'POST',
+    headers: {'Content-Type':'application/x-www-form-urlencoded'},
+    body: 'dog_id=' + dogId
+  });
+  const data = await resp.json();
+  currentWalkId = data.walk_id;
+  currentDog = {id: dogId, name: dogName, emoji: dogEmoji};
+  walkStartTime = Date.now();
+  document.getElementById('timerDogName').textContent = `正在遛 ${dogEmoji} ${dogName}`;
+  document.getElementById('walkTimer').style.display = 'block';
+  timerInterval = setInterval(updateTimer, 1000);
+}
+
+function updateTimer() {
+  const elapsed = Math.floor((Date.now() - walkStartTime) / 1000);
+  const h = Math.floor(elapsed / 3600).toString().padStart(2, '0');
+  const m = Math.floor((elapsed % 3600) / 60).toString().padStart(2, '0');
+  const s = (elapsed % 60).toString().padStart(2, '0');
+  document.getElementById('timerDisplay').textContent = `${h}:${m}:${s}`;
+}
+
+function endWalk() {
+  clearInterval(timerInterval);
+  const elapsed = Math.floor((Date.now() - walkStartTime) / 1000);
+  const mins = Math.max(1, Math.round(elapsed / 60));
+  document.getElementById('endDuration').value = `${mins} 分钟`;
+  document.getElementById('endModal').classList.add('show');
+}
+
+function cancelWalk() {
+  if (!confirm('确认取消本次遛狗？（不会保存记录）')) return;
+  clearInterval(timerInterval);
+  document.getElementById('walkTimer').style.display = 'none';
+  currentWalkId = null;
+}
+
+function hideEndModal() {
+  document.getElementById('endModal').classList.remove('show');
+  timerInterval = setInterval(updateTimer, 1000);
+}
+
+// Poop toggle styling
+document.addEventListener('change', function(e) {
+  if (e.target.name === 'pooped') {
+    const v = e.target.value;
+    document.getElementById('poopYes').style.borderColor = v==='1' ? '#667eea' : '#e2e8f0';
+    document.getElementById('poopYes').style.background = v==='1' ? '#f0f4ff' : 'white';
+    document.getElementById('poopNo').style.borderColor = v==='0' ? '#667eea' : '#e2e8f0';
+    document.getElementById('poopNo').style.background = v==='0' ? '#f0f4ff' : 'white';
+  }
+});
+
+async function confirmEndWalk() {
+  const elapsed = Math.floor((Date.now() - walkStartTime) / 1000);
+  const mins = Math.max(1, Math.round(elapsed / 60));
+  const pooped = document.querySelector('input[name="pooped"]:checked').value === '1';
+  const notes = document.getElementById('endNotes').value;
+  await fetch('/walk/end', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({walk_id: currentWalkId, duration: mins, pooped, notes})
+  });
+  document.getElementById('endModal').classList.remove('show');
+  document.getElementById('walkTimer').style.display = 'none';
+  currentWalkId = null;
+  location.reload();
+}
+
+// Reminder check (every 30s)
+{% for dog in dogs %}
+{% set s = stats[dog.id] %}
+{% if s.plan.reminder_times %}
+const _reminders_{{ dog.id }} = "{{ s.plan.reminder_times }}".split(',').map(t=>t.trim()).filter(Boolean);
+{% else %}
+const _reminders_{{ dog.id }} = [];
+{% endif %}
+{% endfor %}
+
+function checkReminders() {
+  const now = new Date();
+  if (now.getSeconds() > 30) return;
+  const hhmm = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0');
+  {% for dog in dogs %}
+  if (_reminders_{{ dog.id }}.includes(hhmm)) {
+    const msg = '🐾 该遛 {{ dog.name }} 了！';
+    if (Notification.permission === 'granted') new Notification('遛狗提醒', {body: msg, icon: '🐾'});
+    else alert(msg);
+  }
+  {% endfor %}
+}
+setInterval(checkReminders, 30000);
+if (Notification && Notification.permission === 'default') Notification.requestPermission();
+</script>
+{% endblock %}

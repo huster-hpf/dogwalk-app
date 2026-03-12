@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{% if action == 'add' %}添加狗狗{% else %}编辑狗狗{% endif %}{% endblock %}
+{% block content %}
+<div style="max-width:500px;margin:0 auto;">
+  <div class="card">
+    <h2>{% if action == 'add' %}🐶 添加狗狗{% else %}✏️ 编辑 {{ dog.name }}{% endif %}</h2>
+    <form method="POST">
+      <div class="form-group">
+        <label>选择头像</label>
+        <div id="emojiPicker" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          {% for e in ['🐶','🐕','🦮','🐩','🐾','🐕‍🦺','🦴','🐈','🐱'] %}
+          <span onclick="selectEmoji('{{ e }}')" style="font-size:2rem;cursor:pointer;padding:4px;border-radius:8px;border:2px solid transparent;" id="emoji_{{ loop.index }}">{{ e }}</span>
+          {% endfor %}
+        </div>
+        <input type="hidden" name="emoji" id="emojiInput" value="{{ dog.emoji if dog else '🐶' }}">
+      </div>
+      <div class="form-group">
+        <label>名字 *</label>
+        <input type="text" name="name" value="{{ dog.name if dog else '' }}" placeholder="狗狗的名字" required>
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label>品种</label>
+          <input type="text" name="breed" value="{{ dog.breed if dog else '' }}" placeholder="如：金毛、拉布拉多">
+        </div>
+        <div class="form-group">
+          <label>年龄（岁）</label>
+          <input type="number" name="age" value="{{ dog.age if dog else '' }}" step="0.5" min="0" placeholder="如：2.5">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>体重（kg）</label>
+        <input type="number" name="weight" value="{{ dog.weight if dog else '' }}" step="0.1" min="0" placeholder="如：25.5">
+      </div>
+      <div style="display:flex;gap:12px;">
+        <button type="submit" class="btn btn-primary" style="flex:1;">保存</button>
+        <a href="/dogs" class="btn btn-outline" style="flex:1;text-align:center;">取消</a>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+function selectEmoji(e) {
+  document.getElementById('emojiInput').value = e;
+  document.querySelectorAll('#emojiPicker span').forEach(el => el.style.borderColor = 'transparent');
+  event.target.style.borderColor = '#667eea';
+}
+// Highlight current emoji
+const cur = document.getElementById('emojiInput').value;
+document.querySelectorAll('#emojiPicker span').forEach(el => {
+  if (el.textContent === cur) el.style.borderColor = '#667eea';
+});
+</script>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}狗狗档案{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+  <h1 style="font-size:1.4rem;font-weight:700;">🐶 狗狗档案</h1>
+  <a href="/dogs/add" class="btn btn-primary">+ 添加狗狗</a>
+</div>
+{% if dogs %}
+  {% for dog in dogs %}
+  <div class="card" style="display:flex;align-items:center;gap:16px;">
+    <div style="font-size:3rem;">{{ dog.emoji }}</div>
+    <div style="flex:1;">
+      <div style="font-weight:700;font-size:1.1rem;">{{ dog.name }}</div>
+      <div style="color:#718096;font-size:0.85rem;margin-top:4px;">
+        {% if dog.breed %}{{ dog.breed }}{% endif %}
+        {% if dog.age %} · {{ dog.age }}岁{% endif %}
+        {% if dog.weight %} · {{ dog.weight }}kg{% endif %}
+      </div>
+      <div style="font-size:0.78rem;color:#a0aec0;margin-top:2px;">添加于 {{ dog.created_at[:10] }}</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <a href="/dogs/{{ dog.id }}/edit" class="btn btn-outline btn-sm">✏️ 编辑</a>
+      <form method="POST" action="/dogs/{{ dog.id }}/delete" onsubmit="return confirm('确认删除 {{ dog.name }}？此操作不可恢复！');">
+        <button type="submit" class="btn btn-danger btn-sm" style="width:100%;">🗑️ 删除</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card" style="text-align:center;padding:40px;">
+    <div style="font-size:4rem;">🐶</div>
+    <h2 style="margin:12px 0 8px;">还没有狗狗</h2>
+    <p style="color:#718096;margin-bottom:20px;">快来添加你的第一只狗狗吧！</p>
+    <a href="/dogs/add" class="btn btn-primary">添加狗狗</a>
+  </div>
+{% endif %}
+{% endblock %}

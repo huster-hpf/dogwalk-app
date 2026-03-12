@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}遛狗记录{% endblock %}
+{% block extra_head %}
+<style>
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 200; align-items: flex-end; justify-content: center; }
+.modal-overlay.show { display: flex; }
+.modal-sheet { background: white; width: 100%; max-width: 500px; border-radius: 20px 20px 0 0; padding: 24px 20px 32px; max-height: 80vh; overflow-y: auto; }
+@media (min-width: 600px) { .modal-overlay { align-items: center; } .modal-sheet { border-radius: 20px; } }
+.dog-select-btn { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 2px solid #e2e8f0; border-radius: 14px; background: white; cursor: pointer; width: 100%; transition: all 0.2s; font-size: 1rem; }
+.dog-select-btn:hover { border-color: #667eea; background: #f0f4ff; }
+.walk-timer-bar { background: linear-gradient(135deg, #1a202c, #2d3748); color: white; border-radius: 14px; padding: 16px 20px; margin-bottom: 16px; display: none; }
+.timer-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.timer-display { font-size: 2rem; font-weight: 700; font-family: monospace; letter-spacing: 3px; }
+.filter-bar { display: flex; gap: 8px; flex-wrap: wrap; overflow-x: auto; padding-bottom: 4px; }
+.filter-bar::-webkit-scrollbar { display: none; }
+</style>
+{% endblock %}
+{% block content %}
+
+<!-- Top bar -->
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+  <h1 style="font-size:1.3rem;font-weight:700;">📋 遛狗记录</h1>
+  {% if dogs %}
+  <button onclick="showWalkStart()" class="btn btn-success" style="white-space:nowrap;">🚶 开始遛狗</button>
+  {% endif %}
+</div>
+
+<!-- Active Walk Timer Bar -->
+<div class="walk-timer-bar" id="walkTimer">
+  <div class="timer-row">
+    <div>
+      <div style="font-size:0.85rem;opacity:0.8;" id="timerDogName">正在遛狗...</div>
+      <div class="timer-display" id="timerDisplay">00:00:00</div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button onclick="endWalk()" class="btn btn-danger btn-sm">⏹ 结束</button>
+      <button onclick="cancelWalk()" class="btn btn-sm" style="background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.4);">✕</button>
+    </div>
+  </div>
+</div>
+
+<!-- Dog filter -->
+{% if dogs %}
+<div class="card" style="padding:12px 16px;margin-bottom:16px;">
+  <div class="filter-bar">
+    <a href="/history" class="btn btn-sm {% if not selected_dog %}btn-primary{% else %}btn-outline{% endif %}">全部</a>
+    {% for dog in dogs %}
+    <a href="/history?dog_id={{ dog.id }}" class="btn btn-sm {% if selected_dog == dog.id|string %}btn-primary{% else %}btn-outline{% endif %}">{{ dog.emoji }} {{ dog.name }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- Walk list -->
+{% if walks %}
+<div class="card" style="padding:0;overflow:hidden;">
+  {% for w in walks %}
+  <div style="display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid #f7fafc;{% if loop.last %}border-bottom:none;{% endif %}">
+    <div style="font-size:2rem;margin-right:12px;flex-shrink:0;">{{ w.dog_emoji }}</div>
+    <div style="flex:1;min-width:0;">
+      <div style="font-weight:600;font-size:0.95rem;display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
+        {{ w.dog_name }}
+        <span class="badge badge-blue">⏱ {{ w.duration }}分钟</span>
+        {% if w.pooped %}<span class="badge badge-orange">💩 排便</span>{% endif %}
+      </div>
+      <div style="font-size:0.78rem;color:#a0aec0;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+        {{ w.date }}{% if w.start_time %} · {{ w.start_time[11:16] }}{% endif %}{% if w.notes %} · {{ w.notes }}{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card" style="text-align:center;padding:40px 20px;">
+  <div style="font-size:3.5rem;">📭</div>
+  <h2 style="margin:12px 0 8px;font-size:1.1rem;">还没有遛狗记录</h2>
+  <p style="color:#718096;margin-bottom:20px;">点击右上角开始遛狗吧！</p>
+</div>
+{% endif %}
+
+<!-- Dog Select Modal -->
+<div class="modal-overlay" id="walkModal" onclick="if(event.target===this)this.classList.remove('show')">
+  <div class="modal-sheet">
+    <div style="text-align:center;margin-bottom:20px;">
+      <div style="width:40px;height:4px;background:#e2e8f0;border-radius:2px;margin:0 auto 16px;"></div>
+      <h2 style="font-size:1.1rem;">🚶 选择遛哪只狗</h2>
+    </div>
+    <div id="dogSelectList" style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;"></div>
+    <button onclick="document.getElementById('walkModal').classList.remove('show')" class="btn btn-outline" style="width:100%;text-align:center;">取消</button>
+  </div>
+</div>
+
+<!-- End Walk Modal -->
+<div class="modal-overlay" id="endModal">
+  <div class="modal-sheet">
+    <div style="text-align:center;margin-bottom:20px;">
+      <div style="width:40px;height:4px;background:#e2e8f0;border-radius:2px;margin:0 auto 12px;"></div>
+      <h2 style="font-size:1.1rem;">📝 完成遛狗，填写记录</h2>
+    </div>
+    <div class="form-group">
+      <label>本次时长</label>
+      <input type="text" id="endDuration" readonly style="background:#f7fafc;font-size:1.1rem;font-weight:600;text-align:center;">
+    </div>
+    <div class="form-group">
+      <label>是否排便？</label>
+      <div style="display:flex;gap:16px;">
+        <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border:2px solid #e2e8f0;border-radius:12px;cursor:pointer;" id="poopYes">
+          <input type="radio" name="pooped" value="1" style="display:none;"> 💩 排便了
+        </label>
+        <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border:2px solid #667eea;border-radius:12px;cursor:pointer;background:#f0f4ff;" id="poopNo">
+          <input type="radio" name="pooped" value="0" checked style="display:none;"> 👍 没有
+        </label>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>备注（可选）</label>
+      <textarea id="endNotes" rows="2" placeholder="今天状态怎么样？" style="resize:none;"></textarea>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button onclick="confirmEndWalk()" class="btn btn-success" style="flex:2;">✅ 保存记录</button>
+      <button onclick="hideEndModal()" class="btn btn-outline" style="flex:1;">继续遛</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const dogsData = {{ dogs | map(attribute='id') | list | tojson }};
+const dogsInfo = [{% for d in dogs %}{id:{{d.id}},name:"{{d.name}}",emoji:"{{d.emoji}}",breed:"{{d.breed or ''}}"}{% if not loop.last %},{% endif %}{% endfor %}];
+let currentWalkId = null, walkStartTime = null, timerInterval = null;
+
+function showWalkStart() {
+  const list = document.getElementById('dogSelectList');
+  list.innerHTML = dogsInfo.map(d => `
+    <button class="dog-select-btn" onclick="startWalkFor(${d.id},'${d.name}','${d.emoji}')">
+      <span style="font-size:2rem;">${d.emoji}</span>
+      <div style="text-align:left;">
+        <div style="font-weight:700;">${d.name}</div>
+        <div style="font-size:0.8rem;color:#a0aec0;">${d.breed||'未知品种'}</div>
+      </div>
+    </button>`).join('');
+  document.getElementById('walkModal').classList.add('show');
+}
+
+async function startWalkFor(dogId, dogName, dogEmoji) {
+  document.getElementById('walkModal').classList.remove('show');
+  if (currentWalkId) { alert('已有进行中的遛狗，请先结束'); return; }
+  const resp = await fetch('/walk/start', {
+    method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:'dog_id='+dogId
+  });
+  const data = await resp.json();
+  currentWalkId = data.walk_id;
+  walkStartTime = Date.now();
+  document.getElementById('timerDogName').textContent = `正在遛 ${dogEmoji} ${dogName}`;
+  document.getElementById('walkTimer').style.display = 'block';
+  timerInterval = setInterval(updateTimer, 1000);
+}
+
+function updateTimer() {
+  const e = Math.floor((Date.now()-walkStartTime)/1000);
+  const h = Math.floor(e/3600).toString().padStart(2,'0');
+  const m = Math.floor((e%3600)/60).toString().padStart(2,'0');
+  const s = (e%60).toString().padStart(2,'0');
+  document.getElementById('timerDisplay').textContent = `${h}:${m}:${s}`;
+}
+
+function endWalk() {
+  clearInterval(timerInterval);
+  const mins = Math.max(1, Math.round((Date.now()-walkStartTime)/60000));
+  document.getElementById('endDuration').value = `${mins} 分钟`;
+  document.getElementById('endModal').classList.add('show');
+}
+
+function cancelWalk() {
+  if (!confirm('确认取消？（不保存记录）')) return;
+  clearInterval(timerInterval);
+  document.getElementById('walkTimer').style.display = 'none';
+  currentWalkId = null;
+}
+
+function hideEndModal() {
+  document.getElementById('endModal').classList.remove('show');
+  timerInterval = setInterval(updateTimer, 1000);
+}
+
+document.addEventListener('change', function(e) {
+  if (e.target.name === 'pooped') {
+    const v = e.target.value;
+    document.getElementById('poopYes').style.cssText += v==='1'?';border-color:#667eea;background:#f0f4ff':';border-color:#e2e8f0;background:white';
+    document.getElementById('poopNo').style.cssText += v==='0'?';border-color:#667eea;background:#f0f4ff':';border-color:#e2e8f0;background:white';
+  }
+});
+
+async function confirmEndWalk() {
+  const mins = Math.max(1, Math.round((Date.now()-walkStartTime)/60000));
+  const pooped = document.querySelector('input[name="pooped"]:checked').value === '1';
+  const notes = document.getElementById('endNotes').value;
+  await fetch('/walk/end', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({walk_id:currentWalkId, duration:mins, pooped, notes})
+  });
+  document.getElementById('endModal').classList.remove('show');
+  document.getElementById('walkTimer').style.display = 'none';
+  currentWalkId = null;
+  location.reload();
+}
+</script>
+{% endblock %}
